@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GAN Cube Connection Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .log {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 10px;
+            margin: 10px 0;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+        .info { color: #17a2b8; }
+    </style>
+</head>
+<body>
+    <h1>GAN Cube Bluetooth Connection Test</h1>
+    
+    <div class="test-section">
+        <h2>Environment Detection</h2>
+        <div id="environment-info"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Connection Test</h2>
+        <button id="connect-btn">Connect to GAN Cube</button>
+        <button id="disconnect-btn" disabled>Disconnect</button>
+        <div id="connection-status"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Log</h2>
+        <div id="log" class="log"></div>
+        <button id="clear-log">Clear Log</button>
+    </div>
+
+    <script type="module">
+        // Logging function
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const className = type === 'error' ? 'error' : type === 'success' ? 'success' : 'info';
+            logDiv.innerHTML += `<div class="${className}">[${timestamp}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+            console.log(`[${timestamp}] ${message}`);
+        }
+
+        // Check environment
+        function checkEnvironment() {
+            const envDiv = document.getElementById('environment-info');
+            const isTauri = !!(window.__TAURI__);
+            
+            envDiv.innerHTML = `
+                <p><strong>Tauri Environment:</strong> ${isTauri ? 'Yes' : 'No'}</p>
+                <p><strong>User Agent:</strong> ${navigator.userAgent}</p>
+                <p><strong>Platform:</strong> ${navigator.platform}</p>
+            `;
+            
+            log(`Environment check - Tauri: ${isTauri}`, 'info');
+        }
+
+        // Test connection using the same approach as the main app
+        let connection = null;
+        
+        async function testConnection() {
+            const connectBtn = document.getElementById('connect-btn');
+            const disconnectBtn = document.getElementById('disconnect-btn');
+            const statusDiv = document.getElementById('connection-status');
+            
+            try {
+                connectBtn.disabled = true;
+                statusDiv.innerHTML = '<p class="info">Connecting...</p>';
+                log('Starting connection test...', 'info');
+
+                // Import the gan-web-bluetooth library from local node_modules
+                const { connectGanCube, MacAddressProvider } = await import('./node_modules/gan-web-bluetooth/dist/index.js');
+                
+                log('GAN Web Bluetooth library loaded', 'success');
+
+                // Create custom MAC address provider for Tauri
+                const isTauri = !!(window.__TAURI__);
+                const customMacProvider = async (_device, isFallbackCall) => {
+                    log(`Custom MAC provider called - isFallbackCall: ${isFallbackCall}`, 'info');
+                    
+                    if (isFallbackCall) {
+                        // Return a valid MAC address format
+                        const cachedMac = localStorage.getItem('lastConnectedDeviceMAC');
+                        if (cachedMac && cachedMac.trim()) {
+                            log(`Using cached MAC address: ${cachedMac}`, 'success');
+                            return cachedMac;
+                        }
+                        
+                        // Generate a random MAC address as fallback
+                        const randomMac = Array.from({length: 6}, () => 
+                            Math.floor(Math.random() * 256).toString(16).padStart(2, '0')
+                        ).join(':');
+                        
+                        log(`Generated random MAC address: ${randomMac}`, 'info');
+                        return randomMac;
+                    }
+                    
+                    return null; // Let the library handle device selection
+                };
+
+                // Try to connect
+                if (isTauri) {
+                    log('Tauri environment detected - using custom MAC provider', 'info');
+                    connection = await connectGanCube(customMacProvider);
+                } else {
+                    log('Browser environment - trying direct connection', 'info');
+                    connection = await connectGanCube();
+                }
+                
+                log('Connected to GAN cube successfully!', 'success');
+                
+                statusDiv.innerHTML = '<p class="success">Connected to GAN cube!</p>';
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+
+                // Listen for events
+                connection.events$.subscribe(event => {
+                    log(`Cube event: ${event.type}`, 'info');
+                });
+
+            } catch (error) {
+                log(`Connection failed: ${error.message}`, 'error');
+                statusDiv.innerHTML = `<p class="error">Connection failed: ${error.message}</p>`;
+                connectBtn.disabled = false;
+            }
+        }
+
+        async function disconnect() {
+            if (connection) {
+                try {
+                    connection.disconnect();
+                    log('Disconnected from GAN cube', 'info');
+                    document.getElementById('connection-status').innerHTML = '<p class="info">Disconnected</p>';
+                    document.getElementById('connect-btn').disabled = false;
+                    document.getElementById('disconnect-btn').disabled = true;
+                    connection = null;
+                } catch (error) {
+                    log(`Disconnect error: ${error.message}`, 'error');
+                }
+            }
+        }
+
+        // Event listeners
+        document.getElementById('connect-btn').addEventListener('click', testConnection);
+        document.getElementById('disconnect-btn').addEventListener('click', disconnect);
+        document.getElementById('clear-log').addEventListener('click', () => {
+            document.getElementById('log').innerHTML = '';
+        });
+
+        // Initialize
+        checkEnvironment();
+    </script>
+</body>
+</html>

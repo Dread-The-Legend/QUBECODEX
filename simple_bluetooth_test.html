@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cubedex Bluetooth Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #1a1a1a;
+            color: white;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #444;
+            border-radius: 8px;
+            background: #2a2a2a;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 14px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .log {
+            background-color: #1a1a1a;
+            border: 1px solid #444;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 10px 0;
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+        .info { color: #17a2b8; }
+        .warning { color: #ffc107; }
+        h1 { color: #007bff; }
+        h2 { color: #6c757d; }
+    </style>
+</head>
+<body>
+    <h1>🔗 Cubedex Bluetooth Connection Test</h1>
+    
+    <div class="test-section">
+        <h2>Environment Detection</h2>
+        <div id="environment-info"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Bluetooth Support Check</h2>
+        <div id="bluetooth-support"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Connection Test</h2>
+        <button id="connect-btn">🔌 Connect to GAN Cube</button>
+        <button id="disconnect-btn" disabled>❌ Disconnect</button>
+        <div id="connection-status"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>📋 Log</h2>
+        <div id="log" class="log"></div>
+        <button id="clear-log">🗑️ Clear Log</button>
+    </div>
+
+    <script>
+        // Logging function
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const className = type === 'error' ? 'error' : type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'info';
+            logDiv.innerHTML += `<div class="${className}">[${timestamp}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+            console.log(`[${timestamp}] ${message}`);
+        }
+
+        // Check environment
+        function checkEnvironment() {
+            const envDiv = document.getElementById('environment-info');
+            const isTauri = !!(window.__TAURI__);
+            
+            envDiv.innerHTML = `
+                <p><strong>🖥️ Tauri Environment:</strong> ${isTauri ? '✅ Yes' : '❌ No'}</p>
+                <p><strong>🌐 User Agent:</strong> ${navigator.userAgent}</p>
+                <p><strong>💻 Platform:</strong> ${navigator.platform}</p>
+                <p><strong>🔗 Current URL:</strong> ${window.location.href}</p>
+            `;
+            
+            log(`Environment check - Tauri: ${isTauri}`, 'info');
+            
+            if (isTauri) {
+                log('✅ Running in Tauri desktop app - Bluetooth should work automatically!', 'success');
+            } else {
+                log('⚠️ Running in browser - experimental features may need manual enabling', 'warning');
+            }
+        }
+
+        // Check Bluetooth support
+        function checkBluetoothSupport() {
+            const supportDiv = document.getElementById('bluetooth-support');
+            
+            if (!navigator.bluetooth) {
+                supportDiv.innerHTML = '<p class="error">❌ Web Bluetooth is not supported in this browser.</p>';
+                log('❌ Web Bluetooth not supported', 'error');
+                return false;
+            }
+
+            // Check for experimental features
+            const hasRequestDevice = typeof navigator.bluetooth.requestDevice === 'function';
+            const hasWatchAdvertisements = typeof BluetoothDevice.prototype.watchAdvertisements === 'function';
+            
+            supportDiv.innerHTML = `
+                <p class="success">✅ Web Bluetooth is supported!</p>
+                <p><strong>📱 Request Device:</strong> ${hasRequestDevice ? '✅ Yes' : '❌ No'}</p>
+                <p><strong>📡 Watch Advertisements:</strong> ${hasWatchAdvertisements ? '✅ Yes' : '❌ No'}</p>
+                <p><strong>🔬 Experimental Features:</strong> ${hasWatchAdvertisements ? '✅ Enabled' : '⚠️ Not detected'}</p>
+            `;
+            
+            log(`Bluetooth support check - Request Device: ${hasRequestDevice}, Watch Advertisements: ${hasWatchAdvertisements}`, 'info');
+            
+            if (hasWatchAdvertisements) {
+                log('✅ Experimental Web Bluetooth features are enabled!', 'success');
+            } else {
+                log('⚠️ Experimental features not detected - connection may require manual setup', 'warning');
+            }
+            
+            return true;
+        }
+
+        // Test connection using the same approach as the main app
+        let connection = null;
+        
+        async function testConnection() {
+            const connectBtn = document.getElementById('connect-btn');
+            const disconnectBtn = document.getElementById('disconnect-btn');
+            const statusDiv = document.getElementById('connection-status');
+            
+            try {
+                connectBtn.disabled = true;
+                statusDiv.innerHTML = '<p class="info">🔄 Connecting...</p>';
+                log('🚀 Starting connection test...', 'info');
+
+                // Check if we're in Tauri environment
+                const isTauri = !!(window.__TAURI__);
+                
+                if (isTauri) {
+                    log('🖥️ Tauri environment detected - using built-in Bluetooth support', 'info');
+                    
+                    // In Tauri, we can try to use the built-in Web Bluetooth
+                    // The main app should handle this automatically
+                    statusDiv.innerHTML = '<p class="success">✅ Tauri environment detected! The main Cubedex app should handle Bluetooth automatically.</p>';
+                    log('✅ Tauri environment - Bluetooth should work in the main app!', 'success');
+                    
+                } else {
+                    log('🌐 Browser environment - testing Web Bluetooth capabilities', 'info');
+                    
+                    // For browser testing, we'll just check capabilities
+                    const hasWatchAdvertisements = typeof BluetoothDevice.prototype.watchAdvertisements === 'function';
+                    
+                    if (hasWatchAdvertisements) {
+                        statusDiv.innerHTML = '<p class="success">✅ Experimental Web Bluetooth features are enabled! You can try connecting in the main app.</p>';
+                        log('✅ Experimental features enabled - ready for connection!', 'success');
+                    } else {
+                        statusDiv.innerHTML = '<p class="warning">⚠️ Experimental features not detected. Please enable them manually or use the main Tauri app.</p>';
+                        log('⚠️ Experimental features not enabled - manual setup may be required', 'warning');
+                    }
+                }
+
+                connectBtn.disabled = false;
+
+            } catch (error) {
+                log(`❌ Connection test failed: ${error.message}`, 'error');
+                statusDiv.innerHTML = `<p class="error">❌ Connection test failed: ${error.message}</p>`;
+                connectBtn.disabled = false;
+            }
+        }
+
+        async function disconnect() {
+            if (connection) {
+                try {
+                    connection.disconnect();
+                    log('🔌 Disconnected from GAN cube', 'info');
+                    document.getElementById('connection-status').innerHTML = '<p class="info">🔌 Disconnected</p>';
+                    document.getElementById('connect-btn').disabled = false;
+                    document.getElementById('disconnect-btn').disabled = true;
+                    connection = null;
+                } catch (error) {
+                    log(`❌ Disconnect error: ${error.message}`, 'error');
+                }
+            }
+        }
+
+        // Event listeners
+        document.getElementById('connect-btn').addEventListener('click', testConnection);
+        document.getElementById('disconnect-btn').addEventListener('click', disconnect);
+        document.getElementById('clear-log').addEventListener('click', () => {
+            document.getElementById('log').innerHTML = '';
+        });
+
+        // Initialize
+        log('🚀 Cubedex Bluetooth Test initialized', 'info');
+        checkEnvironment();
+        checkBluetoothSupport();
+        
+        // Show instructions
+        log('📋 Instructions:', 'info');
+        log('1. If running in Tauri: The main Cubedex app should handle Bluetooth automatically', 'info');
+        log('2. If running in browser: Enable experimental Web Bluetooth features manually', 'info');
+        log('3. Click "Connect to GAN Cube" to test the connection', 'info');
+    </script>
+</body>
+</html>

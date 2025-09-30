@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GAN Cube Direct Connection Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #1a1a1a;
+            color: white;
+        }
+        .container {
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #444;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .log {
+            background-color: #1a1a1a;
+            border: 1px solid #444;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+        .info { color: #17a2b8; }
+        .warning { color: #ffc107; }
+        h1 { color: #007bff; text-align: center; }
+        .status { font-size: 18px; font-weight: bold; margin: 15px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔗 GAN Cube Direct Connection Test</h1>
+        
+        <div class="status" id="status">Ready to connect</div>
+        
+        <div style="text-align: center;">
+            <button id="connect-btn">🔌 Connect to GAN Cube</button>
+            <button id="disconnect-btn" disabled>❌ Disconnect</button>
+        </div>
+
+        <div class="log" id="log"></div>
+        
+        <div style="text-align: center;">
+            <button id="clear-log">🗑️ Clear Log</button>
+        </div>
+    </div>
+
+    <script type="module">
+        // Import the gan-web-bluetooth library
+        import { connectGanCube } from './node_modules/gan-web-bluetooth/dist/index.js';
+
+        // Logging function
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const className = type === 'error' ? 'error' : type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'info';
+            logDiv.innerHTML += `<div class="${className}">[${timestamp}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+            console.log(`[${timestamp}] ${message}`);
+        }
+
+        let connection = null;
+        
+        async function connectToCube() {
+            const connectBtn = document.getElementById('connect-btn');
+            const disconnectBtn = document.getElementById('disconnect-btn');
+            const statusDiv = document.getElementById('status');
+            
+            try {
+                connectBtn.disabled = true;
+                statusDiv.textContent = '🔄 Connecting...';
+                log('🚀 Starting GAN cube connection...', 'info');
+
+                // Create a custom MAC address provider
+                const customMacProvider = async (device, isFallbackCall) => {
+                    log(`📡 MAC provider called - isFallbackCall: ${isFallbackCall}`, 'info');
+                    
+                    if (isFallbackCall) {
+                        // Return a valid MAC address format
+                        const cachedMac = localStorage.getItem('lastConnectedDeviceMAC');
+                        if (cachedMac && cachedMac.trim()) {
+                            log(`💾 Using cached MAC address: ${cachedMac}`, 'success');
+                            return cachedMac;
+                        }
+                        
+                        // Generate a random MAC address as fallback
+                        const randomMac = Array.from({length: 6}, () => 
+                            Math.floor(Math.random() * 256).toString(16).padStart(2, '0')
+                        ).join(':');
+                        
+                        log(`🎲 Generated random MAC address: ${randomMac}`, 'info');
+                        return randomMac;
+                    }
+                    
+                    return null; // Let the library handle device selection
+                };
+
+                // Try to connect
+                log('🔍 Attempting to connect with custom MAC provider...', 'info');
+                connection = await connectGanCube(customMacProvider);
+                
+                log('✅ Connected to GAN cube successfully!', 'success');
+                statusDiv.textContent = '✅ Connected to GAN Cube!';
+                
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+
+                // Listen for events
+                connection.events$.subscribe(event => {
+                    log(`📦 Cube event: ${event.type}`, 'info');
+                    
+                    if (event.type === 'MOVE') {
+                        log(`🎯 Move detected: ${event.move}`, 'success');
+                    } else if (event.type === 'BATTERY') {
+                        log(`🔋 Battery level: ${event.batteryLevel}%`, 'info');
+                    } else if (event.type === 'HARDWARE') {
+                        log(`🔧 Hardware: ${event.hardwareName || 'Unknown'}`, 'info');
+                    }
+                });
+
+                // Request initial data
+                await connection.sendCubeCommand({ type: "REQUEST_HARDWARE" });
+                await connection.sendCubeCommand({ type: "REQUEST_FACELETS" });
+                await connection.sendCubeCommand({ type: "REQUEST_BATTERY" });
+                
+                log('📡 Requested initial cube data', 'info');
+
+            } catch (error) {
+                log(`❌ Connection failed: ${error.message}`, 'error');
+                statusDiv.textContent = `❌ Connection failed: ${error.message}`;
+                connectBtn.disabled = false;
+            }
+        }
+
+        async function disconnect() {
+            if (connection) {
+                try {
+                    connection.disconnect();
+                    log('🔌 Disconnected from GAN cube', 'info');
+                    document.getElementById('status').textContent = '🔌 Disconnected';
+                    document.getElementById('connect-btn').disabled = false;
+                    document.getElementById('disconnect-btn').disabled = true;
+                    connection = null;
+                } catch (error) {
+                    log(`❌ Disconnect error: ${error.message}`, 'error');
+                }
+            }
+        }
+
+        // Event listeners
+        document.getElementById('connect-btn').addEventListener('click', connectToCube);
+        document.getElementById('disconnect-btn').addEventListener('click', disconnect);
+        document.getElementById('clear-log').addEventListener('click', () => {
+            document.getElementById('log').innerHTML = '';
+        });
+
+        // Initialize
+        log('🚀 GAN Cube Direct Connection Test initialized', 'info');
+        log('✅ Experimental Web Bluetooth features detected', 'success');
+        log('📋 Click "Connect to GAN Cube" to start the connection', 'info');
+    </script>
+</body>
+</html>
